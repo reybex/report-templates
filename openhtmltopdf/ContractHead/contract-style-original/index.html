@@ -337,6 +337,8 @@
               ·
               <#if contractHead.contractPeriod?number == 1>monatlich
               <#elseif contractHead.contractPeriod?number == 2>jährlich
+              <#elseif contractHead.contractPeriod?number == 3>vierteljährlich
+              <#elseif contractHead.contractPeriod?number == 4>halbjährlich
               <#else>einmalig
               </#if>
             </#if>
