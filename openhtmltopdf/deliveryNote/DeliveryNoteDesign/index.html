@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<#--
+  ============================================================================
+  Lieferschein (Nachbau SalesHeadInvoice.jrxml, Lieferschein-Variante) als FreeMarker/HTML
+  Layout nach Vorlage-Screenshot: Lieferanschrift im Fenster, darunter Rechnungsanschrift,
+  Belegbox rechts, Positionstabelle mit Gewicht, Footer ohne Siegel.
+
+  ANGENOMMENE MODELLPFADE (bitte prüfen):
+    salesHead.customer.coverAddress, salesHead.paymentType.isPrinted,
+    item.weight (Gewicht je Position), item.weightUnit,
+    item.refSalesHead.(docNumber, docDate)  -> erste Position mit Vorbeleg = Ref-Nr./Ref-Datum
+  ============================================================================
+-->
+<html lang="de">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>${salesHead.docType.translatedName!'Lieferschein'} ${salesHead.docNumber!''}</title>
+  <style>
+    /* ===== A4 nach DIN 5008 (Form B), alle Maße in mm/pt ===== */
+    @page :first {
+      size: A4 portrait;
+      margin: 100mm 15mm 30mm 20mm;
+      @top-left { content: element(firstpage-header); vertical-align: top; width: 175mm; }
+      @top-center { content: none; }
+      @bottom-left { content: element(document-footer); vertical-align: top; width: 175mm; }
+    }
+    @page {
+      size: A4 portrait;
+      margin: 62mm 15mm 30mm 20mm;
+      @top-left { content: element(header); vertical-align: top; width: 175mm; }
+      @bottom-left { content: element(document-footer); vertical-align: top; width: 175mm; }
+    }
+
+    html, body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.25; color: #000; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 0.4mm 1mm; vertical-align: top; }
+    tr, thead { page-break-inside: avoid; }
+
+    /* Kopf Seite 1: Logo (0–45 mm), Anschriftfeld ab 45 mm, 85 mm breit */
+    .firstpage-header { position: running(firstpage-header); width: 175mm; }
+    .hdr-top { height: 45mm; box-sizing: border-box; padding-top: 10mm; text-align: right; }
+    .hdr-top img { max-height: 28mm; max-width: 60mm; }
+    .addr-zone { width: 85mm; }
+    .sender { font-size: 6.5pt; height: 4mm; line-height: 4mm; white-space: nowrap; overflow: hidden; border-bottom: 0.25mm solid #000; }
+    .address { font-size: 10pt; line-height: 1.3; padding-top: 2mm; }
+    .address-label { font-weight: bold; font-size: 8pt; margin-top: 4mm; }
+    .address.invoice { font-size: 9pt; padding-top: 0.5mm; }
+
+    /* Kopf Folgeseiten */
+    .running-header { position: running(header); width: 175mm; padding-top: 15mm; }
+
+    .document-footer { position: running(document-footer); width: 175mm; font-size: 7pt; line-height: 1.35; padding-top: 3mm; }
+
+    .bold { font-weight: bold; }
+    .right { text-align: right; }
+
+    /* Belegbox */
+    .docbox { border: 0.3mm solid #000; padding: 1.5mm 2mm 2mm 2mm; width: 80mm; margin-left: auto; box-sizing: border-box; }
+    .docbox .title { font-size: 12pt; font-weight: bold; padding-bottom: 1mm; border-bottom: 0.25mm solid #000; margin-bottom: 1mm; }
+    .docbox td { padding: 0 1mm 0 0; font-size: 8pt; }
+    .docbox .val { font-size: 9.5pt; font-weight: bold; }
+    .docbox .sep td { padding-top: 1.5mm; }
+    .docbox-wrap { margin-bottom: 4mm; page-break-inside: avoid; }
+
+    /* Positionen */
+    .items-table { table-layout: fixed; }
+    .items-table thead th {
+      font-weight: bold; text-align: left; padding: 0.8mm 1mm; font-size: 9pt;
+      background: #d9d9d9; border-top: 0.25mm solid #000; border-bottom: 0.25mm solid #000;
+    }
+    .items-table .num { text-align: right; }
+    .items-table tr.item-end td { padding-bottom: 2mm; }
+    .small { font-size: 7pt; }
+    .notice { font-size: 8pt; }
+    .danger { font-size: 8pt; margin-top: 0.8mm; }
+
+    .summary { margin-top: 6mm; page-break-inside: avoid; }
+    .kv td.k { width: 30mm; font-weight: bold; }
+
+    .page-number:after { content: "Seite " counter(page) " / " counter(pages); }
+
+    /* Bildschirmvorschau: A4-Blatt simulieren */
+    @media screen {
+      body { background: #eee; }
+      .content-area { width: 175mm; margin: 0 auto; background: #fff; padding: 10mm 15mm 10mm 20mm; }
+    }
+  </style>
+</head>
+
+<body>
+  <#-- ====================== Grundvariablen ====================== -->
+  <#assign isEmailV = isEmail!false>
+  <#assign showLogoV = showLogo!true>
+  <#assign showFooterV = showFooter!true>
+  <#assign showCompanyDetails = printCompanyDetails!true>
+  <#assign isOffer = (salesHead.docType.isOffer!false)>
+  <#assign isDelnote = (salesHead.docType.isDelnote!false) && !(salesHead.docType.isInvoice!false)>
+  <#assign hasReceiver = (salesHead.receiverAddressline1!'')?has_content>
+  <#assign hasInvoiceAddr = (salesHead.invoiceAddressline1!'')?has_content>
+
+  <#-- Neutralversand: Kundenadresse als Absender, kein Logo, kein Footer -->
+  <#assign cv = salesHead.customer.coverAddress!false>
+  <#assign coverFlag = cv?is_boolean?then(cv, (cv?string == "1" || cv?string == "true"))>
+  <#assign isCover = coverFlag && hasReceiver>
+
+  <#-- Profit-Center (CH/AT) -->
+  <#assign pc = salesHead.profitCenter!>
+  <#if countryProfitCenter?? && (countryProfitCenter.code!'')?starts_with("AT")><#assign pc = countryProfitCenter></#if>
+  <#function pick pcv cv><#return (pcv?has_content)?then(pcv, cv)></#function>
+  <#assign fName = pick((pc.companyName)!'', company.name!'')>
+  <#assign fStreet = pick((pc.companyStreet)!'', company.street!'')>
+  <#assign fZip = pick((pc.companyZipcode)!'', company.zipcode!'')>
+  <#assign fCity = pick((pc.companyCity)!'', company.city!'')>
+  <#assign fPhone = pick((pc.companyPhone)!'', company.phone!'')>
+  <#assign fFax = pick((pc.companyFax)!'', company.fax!'')>
+  <#assign fMail = pick((pc.companyEmail)!'', company.email!'')>
+  <#assign fWeb = pick((pc.companyWeb)!'', company.web!'')>
+  <#assign fUst = pick((pc.companyUstdid)!'', company.ustdid!'')>
+  <#assign fReg = pick((pc.companyCompanyRegister)!'', company.companyRegister!'')>
+  <#assign fCeos = pick((pc.companyCeos)!'', company.ceos!'')>
+  <#assign fTax = pick((pc.companyTaxNumber)!'', company.taxNumber!'')>
+
+  <#-- Ref-Beleg: erste Position mit Vorbeleg -->
+  <#assign refHead = "">
+  <#list salesHead.items as it>
+    <#if it.refSalesHead?? && !(refHead?has_content)><#assign refHead = it.refSalesHead></#if>
+  </#list>
+
+  <#function cleanHtml s>
+    <#return s?replace("(?i)<br\\s*/?>", "<br />", "r")?replace("&nbsp;", " ")?replace("&NBSP;", " ")>
+  </#function>
+
+  <#-- ====================== Makros ====================== -->
+  <#-- Belegbox rechts -->
+  <#macro docBox>
+    <div class="docbox">
+      <div class="title">${salesHead.docType.translatedName!'Lieferschein'}</div>
+      <table>
+        <tr>
+          <td style="width:34%;">Beleg-Nr.</td>
+          <td style="width:33%;">Datum</td>
+          <td style="width:33%;">Kunden-Nr.</td>
+        </tr>
+        <tr>
+          <td class="val">${salesHead.docNumber!''}</td>
+          <td class="val">${df(salesHead.docDate, 'dd.MM.yyyy')}</td>
+          <td class="val">${salesHead.customer.customerNo!''}</td>
+        </tr>
+        <#if refHead?has_content>
+          <tr class="sep">
+            <td colspan="2">Ref.-Nr.: ${refHead.docNumber!''}</td>
+            <td class="right"><#if refHead.docDate??>Ref.-Datum: ${df(refHead.docDate, 'dd.MM.yyyy')}</#if></td>
+          </tr>
+        </#if>
+        <#if (salesHead.orderDescription!'')?has_content>
+          <tr class="sep">
+            <td colspan="3"><span class="bold"><#if isOffer>Ihre Anfrage<#else>Ihre Bestellung</#if>:</span> ${salesHead.orderDescription}</td>
+          </tr>
+        </#if>
+        <#if (salesHead.ourEmployee.name!'')?has_content>
+          <tr class="sep">
+            <td colspan="3">Ansprechpartner: ${salesHead.ourEmployee.name}<#if (salesHead.ourEmployee.phone!'')?has_content>, Tel. ${salesHead.ourEmployee.phone}</#if></td>
+          </tr>
+        </#if>
+        <tr class="sep">
+          <td colspan="3" class="right small"><span class="page-number"></span></td>
+        </tr>
+      </table>
+    </div>
+  </#macro>
+
+  <#-- ====================== HEADER SEITE 1 ====================== -->
+  <div class="firstpage-header">
+    <div class="hdr-top">
+      <#if showLogoV && !isCover><img src="${company.urlPreview!''}" alt="" /></#if>
+    </div>
+    <table>
+      <tr>
+        <#-- LINKS: Absender, Lieferanschrift, darunter Rechnungsanschrift -->
+        <td class="addr-zone" style="padding:0;">
+          <#if isEmailV || showCompanyDetails>
+            <div class="sender">
+              <#if isCover>
+                ${salesHead.customerAddressline1!''} · ${salesHead.customer.street!''} · ${salesHead.customer.zipcode!''} ${salesHead.customer.city!''}
+              <#else>
+                ${fName} · ${fStreet} · ${fZip} ${fCity}
+              </#if>
+            </div>
+          </#if>
+
+          <div class="address">
+            <#if hasReceiver>
+              ${salesHead.receiverAddressline1}<br />
+              <#if (salesHead.receiverAddressline2!'')?has_content>${salesHead.receiverAddressline2}<br /></#if>
+              ${salesHead.receiverStreet1!''}<#if (salesHead.receiverStreet2!'')?has_content> ${salesHead.receiverStreet2}</#if><br />
+              ${salesHead.receiverZipStreet!''} ${salesHead.receiverCity!''}<br />
+              <#if (salesHead.receiverAddressGln!'')?has_content>GLN ${salesHead.receiverAddressGln}<br /></#if>
+              <#if (salesHead.receiverCountry.code!'DE') != "DE">${salesHead.receiverCountry.translatedName!''}</#if>
+            <#else>
+              ${salesHead.customerAddressline1!salesHead.customer.name!''}<br />
+              <#if (salesHead.customerAddressline2!'')?has_content>${salesHead.customerAddressline2}<br /></#if>
+              ${salesHead.customerStreet1!''}<#if (salesHead.customerStreet2!'')?has_content> ${salesHead.customerStreet2}</#if><br />
+              ${salesHead.customerZipStreet!''} ${salesHead.customerCity!''}<br />
+              <#if (salesHead.customer.gln!'')?has_content>GLN ${salesHead.customer.gln}<br /></#if>
+              <#if (salesHead.customerCountry.code!'DE') != "DE">${salesHead.customerCountry.translatedName!''}</#if>
+            </#if>
+          </div>
+
+          <#if hasInvoiceAddr>
+            <div class="address-label">Rechnungsanschrift</div>
+            <div class="address invoice">
+              ${salesHead.invoiceAddressline1}<br />
+              <#if (salesHead.invoiceAddressline2!'')?has_content>${salesHead.invoiceAddressline2}<br /></#if>
+              ${salesHead.invoiceStreet1!''}<#if (salesHead.invoiceStreet2!'')?has_content> ${salesHead.invoiceStreet2}</#if><br />
+              ${salesHead.invoiceZipStreet!''} ${salesHead.invoiceCity!''}<br />
+              <#if (salesHead.invoiceCountry.code!'DE') != "DE">${salesHead.invoiceCountry.translatedName!''}</#if>
+            </div>
+          </#if>
+        </td>
+        <td></td>
+      </tr>
+    </table>
+  </div>
+
+  <#-- ====================== HEADER SEITE 2+ ====================== -->
+  <div class="running-header">
+    <@docBox />
+  </div>
+
+  <#-- ====================== FOOTER (ohne Siegel, nicht bei Neutralversand) ====================== -->
+  <#if showFooterV && !isCover>
+    <div class="document-footer">
+      <table>
+        <tr>
+          <td style="width:50%;">
+            <span class="bold">${fName}</span><br />
+            <#if fStreet?has_content>${fStreet}<br /></#if>
+            <#if fZip?has_content>${fZip} ${fCity}<br /></#if>
+            <#if fTax?has_content>St.-Nr. ${fTax}<br /></#if>
+            <#if fReg?has_content>Handelsregister ${fReg}<br /></#if>
+            <#if fUst?has_content>USt-IdNr. ${fUst}<br /></#if>
+            <#if fCeos?has_content>Geschäftsführer: ${fCeos}</#if>
+          </td>
+          <td style="width:50%;">
+            <#if fPhone?has_content>Tel. ${fPhone}<br /></#if>
+            <#if fFax?has_content>Fax ${fFax}<br /></#if>
+            <#if fWeb?has_content>${fWeb}<br /></#if>
+            <#if fMail?has_content>${fMail}</#if>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </#if>
+
+  <#-- ====================== INHALT ====================== -->
+  <div class="content-area">
+
+    <#-- Belegbox Seite 1: rechts oberhalb der Tabelle -->
+    <div class="docbox-wrap"><@docBox /></div>
+
+    <#-- Kopftexte -->
+    <#assign headTexts = []>
+    <#list (salesHead.texts![])?sort_by("position") as t>
+      <#if (t.isForHeader!false)><#assign headTexts = headTexts + [t]></#if>
+    </#list>
+    <#if headTexts?size gt 0>
+      <div style="margin:6px 0 4px 0;">
+        <#list headTexts as t><div>${cleanHtml(t.name!'')?no_esc}</div></#list>
+      </div>
+    </#if>
+
+    <#-- Positionen -->
+    <table class="items-table">
+      <colgroup>
+        <col style="width:11mm;" />
+        <col style="width:28mm;" />
+        <col style="width:78mm;" />
+        <col style="width:32mm;" />
+        <col style="width:26mm;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Pos</th>
+          <th>Artikel</th>
+          <th>Bezeichnung</th>
+          <th class="num">Menge</th>
+          <th class="num">Gewicht</th>
+        </tr>
+      </thead>
+      <tbody>
+        <#list salesHead.items as item>
+          <#if !(item.isDelete!false)>
+
+            <#-- Gefahrgut (nur Lieferschein) -->
+            <#assign dgUn = ''><#assign dgFactor = ''><#assign dgPack = ''>
+            <#assign dgClassCode = ''><#assign dgTunnel = ''><#assign dgCategory = ''>
+            <#if isDelnote>
+              <#assign dgUn = (item.material.danger.ggsUnl)!((item.danger.ggsUnl)!'')>
+              <#assign dgFactor = (item.material.danger.ggsFaktor)!((item.danger.ggsFaktor)!'')>
+              <#assign dgPack = (item.material.danger.ggsVgs)!((item.danger.ggsVgs)!'')>
+              <#assign dgClassCode = (item.material.danger.ggsKcl)!((item.danger.ggsKcl)!'')>
+              <#assign dgTunnel = (item.material.danger.ggsTbc)!((item.danger.ggsTbc)!'')>
+              <#assign dgCategory = (item.material.danger.ggsBkat)!((item.danger.ggsBkat)!'')>
+            </#if>
+            <#assign whQty = item.warehouseUnitQuantity!item.quantity!0>
+
+            <#-- Zeile 1: Pos, Artikelnummer, Menge, Gewicht -->
+            <tr>
+              <td class="bold">${item.position!''}</td>
+              <td colspan="2" class="bold">
+                <#if (item.material.printMatCode!'')?has_content>${item.material.printMatCode}<#else>${item.code!item.material.matCode!''}</#if>
+              </td>
+              <td class="num">
+                ${nf(whQty)}<span class="small"> ${(item.warehouseUnit.code)!item.unity!''}</span>
+                <#list (item.material.units![]) as u>
+                  <#if (u.unit.toPrint!true)>
+                    <br />${nf(whQty / (u.exchangeRatioWarehouseUnit!1))}<span class="small"> ${u.unit.code!''}</span>
+                  </#if>
+                </#list>
+              </td>
+              <td class="num">
+                <#if item.weight??>${nf(item.weight)}<span class="small"> ${item.weightUnit!'kg'}</span></#if>
+              </td>
+            </tr>
+
+            <#-- Zeile 2: Bezeichnung und Zusatzinfos unter der Artikelnummer -->
+            <tr class="item-end">
+              <td></td>
+              <td colspan="2">
+                ${item.description!item.material.name!''}<#if (item.variant.name!'')?has_content>, ${item.variant.name}</#if>
+                <#if (item.longDescription!'')?has_content>
+                  <br /><span class="notice">${cleanHtml(item.longDescription?is_markup_output?then(item.longDescription?markup_string, item.longDescription?string))?replace("<[^>]+>", "", "r")?esc}</span>
+                </#if>
+                <#if (item.material.customerMatCode!'')?has_content><br />Kunden-Artikelnr.: ${item.material.customerMatCode}</#if>
+                <#if (item.material.gtin!'')?has_content><br />GTIN ${item.material.gtin}</#if>
+                <#if (item.batchNum!'')?has_content><br />Charge: ${item.batchNum}</#if>
+                <#if item.oldDeliveryDate??><br /><span class="small">bisheriger Liefertermin ${df(item.oldDeliveryDate, 'dd.MM.yyyy')}</span></#if>
+                <#if dgUn?has_content || dgClassCode?has_content>
+                  <div class="danger">
+                    <b>Gefahrgut:</b>
+                    <#if dgUn?has_content>UN ${dgUn}</#if><#if dgClassCode?has_content>, Kl.-Code ${dgClassCode}</#if><#if dgPack?has_content>, VG ${dgPack}</#if><#if dgCategory?has_content>, Bef.-Kat. ${dgCategory}</#if><#if dgTunnel?has_content>, Tunnel ${dgTunnel}</#if><#if dgFactor?has_content>, Faktor ${dgFactor}</#if>
+                  </div>
+                </#if>
+              </td>
+              <td></td>
+              <td></td>
+            </tr>
+          </#if>
+        </#list>
+      </tbody>
+    </table>
+
+    <#-- ====================== SUMMARY ====================== -->
+    <div class="summary">
+      <#assign bottomTexts = []>
+      <#list (salesHead.texts![])?sort_by("position") as t>
+        <#if !(t.isForHeader!false)><#assign bottomTexts = bottomTexts + [t]></#if>
+      </#list>
+      <#if bottomTexts?size gt 0>
+        <div>
+          <#list bottomTexts as t><div>${cleanHtml(t.name!'')?no_esc}</div></#list>
+        </div>
+      </#if>
+
+      <#if (salesHead.paymentType.isPrinted!false) && (salesHead.paymentType.translatedName!'')?has_content>
+        <table class="kv" style="margin-top:8px;">
+          <tr><td class="k">Zahlungsart:</td><td>${salesHead.paymentType.translatedName}</td></tr>
+        </table>
+      </#if>
+    </div>
+  </div>
+</body>
+
+</html>

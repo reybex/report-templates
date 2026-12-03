@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+  <meta charset="UTF-8"></meta>
+  <title>${verificationHead.docType.translatedName!''} ${verificationHead.docNumber!''}</title>
+  <style>
+    /* ===== Seite: A4 = 595 x 842 pt, Ränder wie Jasper ===== */
+    /* links 60, rechts 39 (=> Inhaltsbreite 496), unten 20 + Footer 79 */
+    @page {
+      size: 595pt 842pt;
+      margin: 186pt 39pt 99pt 60pt;  /* oben: 80 Rand + 106 PageHeader (Folgeseiten) */
+
+      @top-center {
+        content: element(header);
+        vertical-align: top;
+        width: 100%;
+      }
+
+      @bottom-center {
+        content: element(document-footer);
+        vertical-align: top;
+        width: 100%;
+      }
+    }
+
+    /* Seite 1: Logo liegt bei Jasper im oberen Rand (y = -60) */
+    @page:first {
+      margin-top: 20pt;
+
+      @top-center {
+        content: none;
+      }
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "BellGothicBT", Arial, sans-serif;
+      font-size: 10pt;
+      line-height: 13pt;
+      color: #000;
+    }
+
+    table {
+      border-collapse: collapse;
+    }
+
+    td,
+    th {
+      padding: 0;
+      vertical-align: top;
+    }
+
+    .bold {
+      font-weight: bold;
+    }
+
+    .right {
+      text-align: right;
+    }
+
+    /* ===== Logo (x 234, w 263, h 60, rechtsbündig) ===== */
+    .logo {
+      height: 60pt;
+      text-align: right;
+    }
+
+    .logo img {
+      max-height: 60pt;
+      max-width: 263pt;
+    }
+
+    /* ===== Title-Band (h 135) ===== */
+    .title-band {
+      height: 135pt;
+    }
+
+    .sender {
+      margin-top: 23pt;
+      width: 219pt;
+      height: 17pt;
+      font-size: 8pt;
+      line-height: 8pt;
+      border-bottom: 0.5pt solid #000;
+      box-sizing: border-box;
+      padding-top: 7pt;
+    }
+
+    .address {
+      margin-top: 2.5pt;
+      width: 219pt;
+    }
+
+    .address div {
+      height: 13pt;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* ===== PageHeader-Band (h 106) mit Belegbox (x 219, w 277, h 70) ===== */
+    .page-header-band {
+      min-height: 106pt;
+    }
+
+    .doc-box {
+      margin-left: 219pt;
+      width: 266pt;
+      height: 64pt;
+      padding: 5pt 5pt 0 5pt;
+      border: 0.5pt solid #000;
+    }
+
+    .doc-box-title {
+      height: 16pt;
+      font-size: 12pt;
+      line-height: 13pt;
+      font-weight: bold;
+      border-bottom: 0.5pt solid #000;
+    }
+
+    .doc-box table {
+      margin-top: 3.5pt;
+      width: 267pt;
+      table-layout: fixed;
+    }
+
+    .doc-box td {
+      height: 13pt;
+      white-space: nowrap;
+    }
+
+    .head-texts {
+      margin-top: 21pt;  /* Subreport bei y 91 */
+    }
+
+    /* Running-Header ab Seite 2: gleiche Box, 80 pt vom Blattrand */
+    .running-header {
+      position: running(header);
+      padding-top: 80pt;
+    }
+
+    /* ===== Positionstabelle: Spalten 23|47|120|74|86|65|28|53 = 496 ===== */
+    .items-table {
+      width: 496pt;
+      table-layout: fixed;
+      -fs-table-paginate: paginate;
+    }
+
+    .items-table thead th {
+      height: 13pt;
+      background-color: #DBDBDB;
+      font-weight: bold;
+      text-align: left;
+      border-bottom: 0.5pt solid #000;
+      white-space: nowrap;
+    }
+
+    .items-table tbody tr {
+      page-break-inside: avoid;
+    }
+
+    .pl5 {
+      padding-left: 5pt;
+    }
+
+    .pr5 {
+      padding-right: 5pt;
+    }
+
+    .qty {
+      padding-right: 17pt;  /* Menge endet bei x 333 */
+    }
+
+    .price {
+      padding-right: 4pt;   /* Preis endet bei x 411 */
+    }
+
+    .price-unit {
+      font-size: 7pt;
+      line-height: 12pt;
+      padding-left: 1pt;
+    }
+
+    .extra-table {
+      width: 100%;
+    }
+
+    .extra-label {
+      width: 112pt;          /* Label x 23 – 140 inkl. 5 pt Einzug */
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .column-footer {
+      height: 6pt;
+    }
+
+    /* ===== Summary (Frame x 220; Linie x 334 – 494) ===== */
+    .summary-section {
+      page-break-inside: avoid;
+    }
+
+    .summary-table {
+      margin-left: 334pt;
+      width: 160pt;
+      table-layout: fixed;
+      border-top: 0.5pt solid #000;
+      font-weight: bold;
+    }
+
+    .summary-table td {
+      height: 13pt;
+      white-space: nowrap;
+    }
+
+    .summary-table td.label {
+      width: 105pt;
+      padding-left: 1pt;
+    }
+
+    .summary-table td.amount {
+      text-align: right;
+      padding-right: 2pt;
+    }
+
+    .summary-table tr.first td {
+      padding-top: 4pt;
+    }
+
+    /* ===== Footer (h 79) ===== */
+    .footer {
+      position: running(document-footer);
+      width: 496pt;
+      height: 79pt;
+      font-size: 8pt;
+      line-height: 11pt;
+      border-top: 0.5pt solid #000;
+    }
+
+    .footer table {
+      width: 496pt;
+      table-layout: fixed;
+    }
+
+    .footer td div {
+      height: 11pt;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+
+<body>
+
+  <#-- ============ Makro: Belegbox (Seite 1 + Running-Header) ============ -->
+  <#assign vendor = verificationHead.vendor!>
+  <#macro docBox>
+    <div class="doc-box">
+      <div class="doc-box-title">${verificationHead.docType.translatedName!''}</div>
+      <table>
+        <colgroup>
+          <col style="width: 95pt;" />
+          <col style="width: 81pt;" />
+          <col style="width: 91pt;" />
+        </colgroup>
+        <tr>
+          <td>${t('salesHead.docNumber')}</td>
+          <td>${t('default.label.date')}</td>
+          <td><#if vendor.customerNo?has_content>${t('vendor.customerNo')}</#if></td>
+        </tr>
+        <tr>
+          <td class="bold">${verificationHead.docNumber!''}</td>
+          <td class="bold">${df(verificationHead.docDate, 'dd.MM.yyyy')}</td>
+          <td class="bold">${vendor.customerNo!''}</td>
+        </tr>
+        <tr>
+          <td colspan="3">${t('report.customer.ustdid')} ${vendor.ustdid!''}</td>
+        </tr>
+      </table>
+    </div>
+  </#macro>
+
+  <!-- ============ FOOTER (alle Seiten) ============ -->
+  <div class="footer">
+    <table>
+      <colgroup>
+        <col style="width: 171pt;" />
+        <col style="width: 169pt;" />
+        <col style="width: 156pt;" />
+      </colgroup>
+      <tr>
+        <!-- Firma (x 0) -->
+        <td>
+          <div class="bold">${company.name!''}</div>
+          <#if company.street?has_content><div>${company.street}</div></#if>
+          <#if company.zipcode?has_content><div>${company.zipcode} ${company.city!''}</div></#if>
+          <#if company.taxNumber?has_content><div>${t('company.tax.number.short')} ${company.taxNumber}</div></#if>
+          <#if company.companyRegister?has_content><div>${t('company.companyRegister')} ${company.companyRegister}</div></#if>
+          <div>${t('customer.ustdid')} ${company.ustdid!''}</div>
+          <div>${t('company.ceos')}: ${company.ceos!''}</div>
+        </td>
+
+        <!-- Banken (x 171, max. 2) -->
+        <td>
+          <#if companyBanks??>
+            <#list companyBanks as bank>
+              <#if bank?index lt 2>
+                <div>${bank.bank_name!''}</div>
+                <div>${bank.bank_bic!''}</div>
+                <div>${bank.bank_iban!''}</div>
+              </#if>
+            </#list>
+          </#if>
+        </td>
+
+        <!-- Kontakt (x 340, y 2) -->
+        <td style="padding-top: 2pt;">
+          <#if company.phone?has_content><div>${t('invoice.tel.short')} ${company.phone}</div></#if>
+          <#if company.fax?has_content><div>${t('fax')} ${company.fax}</div></#if>
+          <#if company.web?has_content><div>${company.web}</div></#if>
+          <#if company.email?has_content><div>${company.email}</div></#if>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- ============ RUNNING HEADER (ab Seite 2) ============ -->
+  <div class="running-header">
+    <@docBox />
+  </div>
+
+  <!-- ============ SEITE 1: Logo ============ -->
+  <div class="logo">
+    <img src="${company.urlPreview!''}" />
+  </div>
+
+  <!-- ============ SEITE 1: Title-Band ============ -->
+  <div class="title-band">
+    <div class="sender">
+      ${company.name!''} &#183; ${company.street!''} &#183; ${company.zipcode!''} ${company.city!''}
+    </div>
+    <div class="address">
+      <div>${vendor.name!''}</div>
+      <#if vendor.name2?has_content><div>${vendor.name2}</div></#if>
+      <#if vendor.street?has_content><div>${vendor.street}</div></#if>
+      <div>${vendor.zipcode!''} ${vendor.city!''}</div>
+    </div>
+  </div>
+
+  <!-- ============ SEITE 1: PageHeader-Band ============ -->
+  <div class="page-header-band">
+    <@docBox />
+
+    <#if verificationHead.texts?? && verificationHead.texts?size gt 0>
+      <div class="head-texts">
+        <#list verificationHead.texts as text>
+          <#if text.name?has_content>
+            ${text.name?replace("<br\\s*>", "<br />", "r")?no_esc}
+          </#if>
+        </#list>
+      </div>
+    </#if>
+  </div>
+
+  <!-- ============ POSITIONEN ============ -->
+  <#assign isGross = verificationHead.isGrossPrice!false>
+  <#assign netByRate = {}>
+  <#assign rateKeys = []>
+
+  <table class="items-table">
+    <colgroup>
+      <col style="width: 23pt;" />  <!-- Pos -->
+      <col style="width: 47pt;" />  <!-- Artikel -->
+      <col style="width: 120pt;" /> <!-- Bezeichnung -->
+      <col style="width: 74pt;" />  <!-- leer -->
+      <col style="width: 86pt;" />  <!-- Menge -->
+      <col style="width: 65pt;" />  <!-- Preis -->
+      <col style="width: 28pt;" />  <!-- Preiseinheit -->
+      <col style="width: 53pt;" />  <!-- Betrag -->
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="pl5">${t('invoice.item.position')}</th>
+        <th class="pl5">${t('invoice.item.article')}</th>
+        <th>${t('invoice.item.description')}</th>
+        <th></th>
+        <th class="right">${t('invoice.item.quantity')}</th>
+        <th class="right">${t('invoice.item.price')}</th>
+        <th class="right pr5" colspan="2">
+          <#if isGross>${t('default.label.sum')}<#else>${t('invoice.item.netto')}</#if>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <#list verificationHead.items as item>
+        <#if !(item.isDelete!false)>
+
+          <#-- Netto je MwSt-Satz sammeln -->
+          <#assign rateKey = ((item.vatKey.rate)!0)?string("0.##")>
+          <#if !rateKeys?seq_contains(rateKey)>
+            <#assign rateKeys = rateKeys + [rateKey]>
+          </#if>
+          <#assign netByRate = netByRate + { rateKey: (netByRate[rateKey]!0) + (item.netAmount!0) }>
+
+          <tr>
+            <td class="pl5 bold">${item.position!''}</td>
+
+            <!-- Artikelnr. (fett), darunter Bezeichnung + Zusatzzeilen -->
+            <td class="pl5" colspan="3">
+              <div class="bold">${(item.material.matCode)!''}</div>
+              <div>${(item.material.name)!(item.materialText!(item.shortDescription!''))}</div>
+
+              <#if (item.material.vendorMatCode)?has_content>
+                <table class="extra-table">
+                  <tr>
+                    <td class="extra-label">Vendor Mat.Code :</td>
+                    <td>${item.material.vendorMatCode}</td>
+                  </tr>
+                </table>
+              </#if>
+
+              <#if (item.material.manufacturerNumber)?has_content>
+                <table class="extra-table">
+                  <tr>
+                    <td class="extra-label">Manufacturer Number :</td>
+                    <td class="pl5">${item.material.manufacturerNumber}</td>
+                  </tr>
+                </table>
+              </#if>
+            </td>
+
+            <td class="right qty">${nf(item.quantity)}</td>
+            <td class="right price">${nf(item.price)}</td>
+            <td class="price-unit">/${(item.priceUnit!1)?int}</td>
+            <td class="right pr5">
+              <#if isGross>${nf(item.brutAmount)}<#else>${nf(item.netAmount)}</#if>
+            </td>
+          </tr>
+        </#if>
+      </#list>
+    </tbody>
+  </table>
+  <div class="column-footer"></div>
+
+  <!-- ============ SUMMARY ============ -->
+  <div class="summary-section">
+    <table class="summary-table">
+      <colgroup>
+        <col style="width: 106pt;" />
+        <col style="width: 54pt;" />
+      </colgroup>
+
+      <!-- Netto Gesamt je Steuersatz -->
+      <#list rateKeys as rk>
+        <tr<#if rk?index == 0> class="first"</#if>>
+          <td class="label">Netto Gesamt(${rk})</td>
+          <td class="amount">${nf(netByRate[rk])}</td>
+        </tr>
+      </#list>
+      <#-- Jasper reserviert immer eine 2. Netto-Zeile -->
+      <#if rateKeys?size lt 2>
+        <tr><td class="label"></td><td class="amount"></td></tr>
+      </#if>
+
+      <!-- MwSt je Steuersatz -->
+      <#if taxSummary?? && taxSummary?size gt 0>
+        <#list taxSummary as tax>
+          <tr>
+            <td class="label">${tax.name!''}</td>
+            <td class="amount">${nf(tax.amount)}</td>
+          </tr>
+        </#list>
+      <#else>
+        <tr>
+          <td class="label">MwSt.</td>
+          <td class="amount">${nf(verificationHead.vatAmount)}</td>
+        </tr>
+      </#if>
+
+      <!-- Brutto Gesamt -->
+      <tr>
+        <td class="label" style="padding-top: 3pt;">Brutto Gesamt</td>
+        <td class="amount" style="padding-top: 3pt;">${nf(verificationHead.brutAmount)}</td>
+      </tr>
+    </table>
+  </div>
+
+</body>
+
+</html>
