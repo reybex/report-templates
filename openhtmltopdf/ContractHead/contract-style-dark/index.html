@@ -296,7 +296,7 @@
           <tbody>
             <#list linkedDocuments as doc>
               <tr>
-                <td>${doc.domain!''}</td>
+                <td>${(doc.documentType?has_content)?then(doc.documentType, doc.domain!'')}</td>
                 <td>${doc.documentNumber!''}</td>
               </tr>
             </#list>
